@@ -19,9 +19,9 @@ final class ShieldLoginTest extends UserManagementTestCase
     private User $user;
 
     /**
-     * @var list<array<string, mixed>>
+     * @var list<string>
      */
-    private array $sentEmails = [];
+    private array $sentBodies = [];
 
     protected function setUp(): void
     {
@@ -35,7 +35,7 @@ final class ShieldLoginTest extends UserManagementTestCase
         config('Auth')->allowRegistration = true;
 
         foreach (['login', 'login/magic-link', 'register'] as $path) {
-            $body = (string) $this->send('GET', $path, null)['response']->response()->getBody();
+            $body = $this->bodyOf($this->send('GET', $path, null));
             $this->assertStringContainsString('name="' . self::CSRF_FIELD . '" value="' . self::CSRF_TOKEN . '"', $body, $path);
         }
     }
@@ -45,7 +45,7 @@ final class ShieldLoginTest extends UserManagementTestCase
         $result = $this->send('POST', 'login', null, $this->credentials());
 
         $this->assertContains($result['status'], [302, 303]);
-        $this->assertSame($this->user->id, $_SESSION['user']['id'] ?? null);
+        $this->assertSame($this->user->id, $this->loggedInId());
     }
 
     public function testLoginWithoutTokenIsRefused(): void
@@ -58,8 +58,10 @@ final class ShieldLoginTest extends UserManagementTestCase
     {
         config('Email')->fromEmail = 'app@example.test';
 
-        Events::on('email', function (array $archive): void {
-            $this->sentEmails[] = $archive;
+        Events::on('email', function (mixed $email): void {
+            $body = is_array($email) ? $email['body'] ?? null : null;
+            $this->assertIsString($body);
+            $this->sentBodies[] = $body;
         });
         Services::injectMock('email', new MockEmail(config(Email::class)));
 
@@ -68,13 +70,16 @@ final class ShieldLoginTest extends UserManagementTestCase
 
         $this->assertSame(200, $this->send('POST', 'login/magic-link', null, $email)['status']);
         // The request without a token sent no email.
-        $this->assertCount(1, $this->sentEmails);
-        $this->assertSame(1, preg_match('#verify-magic-link\?token=(\w+)#', (string) $this->sentEmails[0]['body'], $match));
+        $this->assertCount(1, $this->sentBodies);
+
+        if (preg_match('#verify-magic-link\?token=(\w+)#', $this->sentBodies[0], $match) !== 1) {
+            $this->fail('The email has no login link.');
+        }
 
         $result = $this->send('GET', 'login/verify-magic-link?token=' . $match[1], null);
 
         $this->assertContains($result['status'], [302, 303]);
-        $this->assertSame($this->user->id, $_SESSION['user']['id'] ?? null);
+        $this->assertSame($this->user->id, $this->loggedInId());
     }
 
     public function testLogout(): void
@@ -88,6 +93,6 @@ final class ShieldLoginTest extends UserManagementTestCase
      */
     private function credentials(): array
     {
-        return ['email' => $this->user->email, 'password' => self::PASSWORD];
+        return ['email' => (string) $this->user->email, 'password' => self::PASSWORD];
     }
 }

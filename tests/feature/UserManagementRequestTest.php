@@ -27,7 +27,7 @@ final class UserManagementRequestTest extends UserManagementTestCase
         $target = $this->makeUser('target', 'user');
 
         $this->assertPostAccepted('shield/permissions/' . $target->id, $actor, ['groups' => ['beta', 'beta']]);
-        $this->assertSame(['beta'], $this->reload($target)->getGroups());
+        $this->assertSame(['beta'], $this->stored($target)->getGroups());
     }
 
     #[DataProvider('provideInvalidGroupsAreRefusedAsAWhole')]
@@ -39,7 +39,7 @@ final class UserManagementRequestTest extends UserManagementTestCase
         $result = $this->send('POST', 'shield/permissions/' . $target->id, $actor, ['groups' => $groups]);
 
         $this->assertSame(422, $result['status']);
-        $this->assertStringContainsString('class="errors"', (string) $result['response']->response()->getBody());
+        $this->assertStringContainsString('class="errors"', $this->bodyOf($result));
         $this->assertGroups(['user'], $target);
     }
 
@@ -99,7 +99,7 @@ final class UserManagementRequestTest extends UserManagementTestCase
             $result = $this->send('POST', $path, $actor, $details);
 
             $this->assertSame(422, $result['status'], $path);
-            $body = (string) $result['response']->response()->getBody();
+            $body = $this->bodyOf($result);
             $this->assertStringContainsString('class="errors"', $body);
             $this->assertStringNotContainsString('Another-Strong-Secret-77', $body);
         }
@@ -153,9 +153,8 @@ final class UserManagementRequestTest extends UserManagementTestCase
             'password' => '',
         ]);
 
-        $stored = $this->reload($target);
-        $this->assertSame('new@example.test', $stored->email);
-        $this->assertTrue(password_verify(self::PASSWORD, $stored->password_hash));
+        $this->assertSame('new@example.test', $this->stored($target)->email);
+        $this->assertPassword(self::PASSWORD, $target);
     }
 
     public function testDatabaseErrorSavesNothingAndIsReported(): void
@@ -177,7 +176,7 @@ final class UserManagementRequestTest extends UserManagementTestCase
         }
 
         $this->assertSame(503, $result['status']);
-        $this->assertStringNotContainsString('secret detail', (string) $result['response']->response()->getBody());
+        $this->assertStringNotContainsString('secret detail', $this->bodyOf($result));
         $this->assertGroups(['user'], $target);
 
         // The connection must still work.
@@ -224,7 +223,7 @@ final class UserManagementRequestTest extends UserManagementTestCase
         $target = $this->makeUser('target', 'user');
 
         foreach (['shield', 'shield/create', 'shield/edit/' . $target->id, 'shield/permissions/' . $target->id] as $path) {
-            $body  = (string) $this->send('GET', $path, $actor)['response']->response()->getBody();
+            $body  = $this->bodyOf($this->send('GET', $path, $actor));
             $forms = substr_count($body, '<form');
 
             $this->assertGreaterThan(0, $forms, $path);
@@ -236,7 +235,7 @@ final class UserManagementRequestTest extends UserManagementTestCase
     {
         $actor  = $this->makeUser('actor', 'superadmin');
         $target = $this->makeUser('target', 'user');
-        $body   = (string) $this->send('GET', 'shield/permissions/' . $target->id, $actor)['response']->response()->getBody();
+        $body   = $this->bodyOf($this->send('GET', 'shield/permissions/' . $target->id, $actor));
 
         $this->assertMatchesRegularExpression('#<a href="[^"]*/shield">Terug</a>#', $body);
     }
@@ -247,6 +246,6 @@ final class UserManagementRequestTest extends UserManagementTestCase
 
         $this->assertNotNull($result['response'], 'The controller must send a response, not crash.');
         $this->assertSame(403, $result['response']->response()->getStatusCode());
-        $this->assertStringContainsString('<h1>403</h1>', (string) $result['response']->response()->getBody());
+        $this->assertStringContainsString('<h1>403</h1>', $this->bodyOf($result));
     }
 }

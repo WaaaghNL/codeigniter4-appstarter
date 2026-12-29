@@ -2,6 +2,7 @@
 
 namespace Config;
 
+use CodeIgniter\Database\Query;
 use CodeIgniter\Debug\Toolbar\Collectors\Database;
 use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\FrameworkException;
@@ -46,7 +47,11 @@ Events::on('pre_system', static function (): void {
      * If you delete, they will no longer be collected.
      */
     if (CI_DEBUG && ! is_cli()) {
-        Events::on('DBQuery', Database::class . '::collect');
+        Events::on('DBQuery', static function (mixed $query): void {
+            if ($query instanceof Query) {
+                Database::collect($query);
+            }
+        });
         service('toolbar')->respond();
         // Hot Reload route - for framework use on the hot reloader.
         if (ENVIRONMENT === 'development') {

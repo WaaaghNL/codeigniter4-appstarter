@@ -24,6 +24,9 @@ use Throwable;
  */
 final class UserManager
 {
+    /**
+     * @var BaseConnection<mixed, mixed>
+     */
     private readonly BaseConnection $db;
 
     /**
@@ -34,6 +37,7 @@ final class UserManager
     public function __construct(
         private readonly UserModel $users,
         private readonly UserManagementPolicy $policy,
+        private readonly AuthGroupSettings $settings = new AuthGroupSettings(),
     ) {
         $this->db     = db_connect(config('Auth')->DBGroup);
         $this->tables = config('Auth')->tables;
@@ -46,12 +50,11 @@ final class UserManager
      */
     public function create(?User $actor, array $input): void
     {
-        $this->policy->assertCanCreate($actor);
+        $actor = $this->policy->assertCanCreate($actor);
 
         $this->transaction(function () use ($actor, $input): void {
-            $actor = $this->reloadActor($actor);
-            $this->policy->assertCanCreate($actor);
-            $this->policy->assertCanAssignGroup($actor, (string) setting('AuthGroups.defaultGroup'));
+            $actor = $this->policy->assertCanCreate($this->reloadActor($actor));
+            $this->policy->assertCanAssignGroup($actor, $this->settings->defaultGroup());
 
             $this->insert($this->validate($input));
         });
@@ -64,11 +67,10 @@ final class UserManager
      */
     public function update(?User $actor, int $id, array $input): void
     {
-        $this->policy->assertCanEditUsers($actor);
+        $actor = $this->policy->assertCanEditUsers($actor);
 
         $this->transaction(function () use ($actor, $id, $input): void {
-            $actor = $this->reloadActor($actor);
-            $this->policy->assertCanEditUsers($actor);
+            $actor  = $this->policy->assertCanEditUsers($this->reloadActor($actor));
             $target = $this->findOrFail($id);
             $this->policy->assertCanEdit($actor, $target);
 
@@ -90,11 +92,10 @@ final class UserManager
      */
     public function delete(?User $actor, int $id): void
     {
-        $this->policy->assertCanDeleteUsers($actor);
+        $actor = $this->policy->assertCanDeleteUsers($actor);
 
         $this->transaction(function () use ($actor, $id): void {
-            $actor = $this->reloadActor($actor);
-            $this->policy->assertCanDeleteUsers($actor);
+            $actor  = $this->policy->assertCanDeleteUsers($this->reloadActor($actor));
             $target = $this->findOrFail($id);
             $this->policy->assertCanDelete($actor, $target, $this->countSuperadmins($id));
 
@@ -111,11 +112,10 @@ final class UserManager
      */
     public function setGroups(?User $actor, int $id, mixed $groups): void
     {
-        $this->policy->assertCanEditUsers($actor);
+        $actor = $this->policy->assertCanEditUsers($actor);
 
         $this->transaction(function () use ($actor, $id, $groups): void {
-            $actor = $this->reloadActor($actor);
-            $this->policy->assertCanEditUsers($actor);
+            $actor  = $this->policy->assertCanEditUsers($this->reloadActor($actor));
             $target = $this->findOrFail($id);
             $this->policy->assertCanChangeGroups($actor, $target);
 
@@ -198,7 +198,7 @@ final class UserManager
      */
     private function reloadActor(User $actor): ?User
     {
-        $actor = $this->users->findById($actor->id);
+        $actor = $this->users->findById((int) $actor->id);
 
         return $actor?->isBanned() === false ? $actor : null;
     }
@@ -224,7 +224,7 @@ final class UserManager
             $builder->where("{$users}.id !=", $exceptUserId);
         }
 
-        return $builder->countAllResults();
+        return (int) $builder->countAllResults();
     }
 
     /**
@@ -305,15 +305,19 @@ final class UserManager
     private function validateGroups(mixed $groups): array
     {
         $groups ??= [];
-        $known = array_map(strval(...), array_keys(setting('AuthGroups.groups')));
+        $known = $this->settings->groupNames();
+        $names = [];
 
+        // A value that is not a list becomes a list with one invalid item.
         foreach (is_array($groups) ? $groups : [$groups] as $group) {
-            if (! is_array($groups) || ! in_array($group, $known, true)) {
+            if (! is_array($groups) || ! is_string($group) || ! in_array($group, $known, true)) {
                 throw new InvalidUserInputException(['groups' => 'De gekozen groepen zijn ongeldig. Er is niets gewijzigd.']);
             }
+
+            $names[] = $group;
         }
 
-        return array_values(array_unique($groups));
+        return array_values(array_unique($names));
     }
 
     /**

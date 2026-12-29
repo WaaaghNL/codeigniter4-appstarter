@@ -34,6 +34,10 @@ final class UserManagementPolicy
      */
     private const ADMIN_PERMISSION_PREFIXES = ['admin.', 'users.'];
 
+    public function __construct(private readonly AuthGroupSettings $settings = new AuthGroupSettings())
+    {
+    }
+
     public function canList(?User $actor): bool
     {
         return $actor?->can(self::CREATE, self::EDIT, self::DELETE, self::MANAGE_ADMINS) ?? false;
@@ -98,41 +102,43 @@ final class UserManagementPolicy
     public function assignableGroups(User $actor): array
     {
         return array_values(array_filter(
-            array_keys(setting('AuthGroups.groups')),
+            $this->settings->groupNames(),
             fn (string $group): bool => $this->canAssignGroup($actor, $group),
         ));
     }
 
     /**
+     * This method and the three below it return the logged-in user, who is never null then.
+     *
      * @throws ForbiddenException
      */
-    public function assertCanList(?User $actor): void
+    public function assertCanList(?User $actor): User
     {
-        $this->assert($this->canList($actor));
+        return $this->canList($actor) && $actor instanceof User ? $actor : throw $this->noRights();
     }
 
     /**
      * @throws ForbiddenException
      */
-    public function assertCanCreate(?User $actor): void
+    public function assertCanCreate(?User $actor): User
     {
-        $this->assert($this->canCreate($actor));
+        return $this->canCreate($actor) && $actor instanceof User ? $actor : throw $this->noRights();
     }
 
     /**
      * @throws ForbiddenException
      */
-    public function assertCanEditUsers(?User $actor): void
+    public function assertCanEditUsers(?User $actor): User
     {
-        $this->assert($this->canEditUsers($actor));
+        return $this->canEditUsers($actor) && $actor instanceof User ? $actor : throw $this->noRights();
     }
 
     /**
      * @throws ForbiddenException
      */
-    public function assertCanDeleteUsers(?User $actor): void
+    public function assertCanDeleteUsers(?User $actor): User
     {
-        $this->assert($this->canDeleteUsers($actor));
+        return $this->canDeleteUsers($actor) && $actor instanceof User ? $actor : throw $this->noRights();
     }
 
     /**
@@ -175,7 +181,7 @@ final class UserManagementPolicy
     {
         $this->assertCanChangeGroups($actor, $target);
 
-        $oldGroups = $target->getGroups() ?? [];
+        $oldGroups = array_values(array_filter($target->getGroups() ?? [], is_string(...)));
         $removed   = array_diff($oldGroups, $newGroups);
 
         foreach ([...$removed, ...array_diff($newGroups, $oldGroups)] as $group) {
@@ -219,7 +225,7 @@ final class UserManagementPolicy
             return true;
         }
 
-        $granted = setting('AuthGroups.matrix')[$group] ?? [];
+        $granted = $this->settings->permissionsOfGroup($group);
 
         foreach ($this->adminPermissions() as $permission) {
             if (PermissionMatcher::matches($permission, $granted)) {
@@ -245,7 +251,7 @@ final class UserManagementPolicy
             return false;
         };
 
-        return array_values(array_filter(array_keys(setting('AuthGroups.permissions')), $isAdminPermission));
+        return array_values(array_filter($this->settings->permissionNames(), $isAdminPermission));
     }
 
     private function isSameUser(User $actor, User $target): bool
@@ -263,7 +269,12 @@ final class UserManagementPolicy
     private function assert(bool $allowed): void
     {
         if (! $allowed) {
-            throw new ForbiddenException('U hebt geen rechten voor deze actie.');
+            throw $this->noRights();
         }
+    }
+
+    private function noRights(): ForbiddenException
+    {
+        return new ForbiddenException('U hebt geen rechten voor deze actie.');
     }
 }

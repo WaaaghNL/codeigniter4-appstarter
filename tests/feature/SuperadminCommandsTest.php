@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Commands\CheckDefaultPassword;
 use App\Commands\CreateSuperadmin;
 use CodeIgniter\CLI\CLI;
+use CodeIgniter\Database\ResultInterface;
 use CodeIgniter\Test\Mock\MockInputOutput;
 use Tests\Support\UserManagementTestCase;
 
@@ -52,7 +53,7 @@ final class SuperadminCommandsTest extends UserManagementTestCase
         // The account can log in, and can open the user list.
         $login = ['email' => self::EMAIL, 'password' => self::PASSWORD];
         $this->send('POST', 'login', null, $login);
-        $this->assertSame($user->id, $_SESSION['user']['id'] ?? null);
+        $this->assertSame($user->id, $this->loggedInId());
         $this->assertSame(200, $this->send('GET', 'shield', $user)['status']);
     }
 
@@ -66,7 +67,28 @@ final class SuperadminCommandsTest extends UserManagementTestCase
         $this->io->setInputs([self::EMAIL, self::PASSWORD, self::PASSWORD]);
         $command = new CreateSuperadmin(service('logger'), service('commands'));
         $this->assertSame(EXIT_SUCCESS, $command->run(['username' => 'owner']));
-        $this->assertSame('owner', $this->users()->findByCredentials(['email' => self::EMAIL])->username);
+        $this->assertSame('owner', $this->users()->findByCredentials(['email' => self::EMAIL])?->username);
+    }
+
+    public function testUsernameOptionWithoutValueIsRefused(): void
+    {
+        $server = service('superglobals');
+        $argv   = $server->server('argv');
+        $server->setServer('argv', ['spark', 'users:create-superadmin', '--username']);
+        CLI::init();
+        CLI::setInputOutput($this->io);
+
+        try {
+            $code = $this->create(self::EMAIL, self::PASSWORD, self::PASSWORD);
+        } finally {
+            $server->setServer('argv', is_array($argv) ? $argv : []);
+            CLI::init();
+        }
+
+        $this->assertSame(EXIT_ERROR, $code);
+        $this->assertStringContainsString('username:', $this->io->getOutput());
+        $this->assertStringNotContainsString('email:', $this->io->getOutput());
+        $this->seeNumRecords(0, 'users', []);
     }
 
     public function testRefusesInvalidInput(): void
@@ -116,6 +138,25 @@ final class SuperadminCommandsTest extends UserManagementTestCase
         $this->assertSame($before, $this->tables(), 'The command must not change the database.');
     }
 
+    public function testReportsAccountsInAllBatches(): void
+    {
+        // The command reads 100 users at a time.
+        for ($i = 1; $i <= 101; $i++) {
+            $this->makeUser('user' . $i, 'user');
+        }
+
+        $last = $this->makeUser('last', 'user');
+
+        $last->password = 'adminpass';
+        $this->users()->save($last);
+
+        $code = (new CheckDefaultPassword(service('logger'), service('commands')))->run([]);
+
+        $this->assertSame(EXIT_ERROR, $code);
+        $this->assertSame(1, substr_count($this->io->getOutput(), '@example.test'));
+        $this->assertStringContainsString('last@example.test', $this->io->getOutput());
+    }
+
     public function testReportsNothingWhenAllPasswordsAreSafe(): void
     {
         $this->makeUser('safe', 'superadmin');
@@ -128,7 +169,7 @@ final class SuperadminCommandsTest extends UserManagementTestCase
 
     private function create(string ...$inputs): int
     {
-        $this->io->setInputs($inputs);
+        $this->io->setInputs(array_values($inputs));
 
         return (new CreateSuperadmin(service('logger'), service('commands')))->run([]);
     }
@@ -141,7 +182,9 @@ final class SuperadminCommandsTest extends UserManagementTestCase
         $rows = [];
 
         foreach (['users', 'auth_identities', 'auth_groups_users'] as $table) {
-            $rows[$table] = $this->db->table($table)->get()->getResultArray();
+            $result = $this->db->table($table)->get();
+            $this->assertInstanceOf(ResultInterface::class, $result);
+            $rows[$table] = $result->getResultArray();
         }
 
         return $rows;

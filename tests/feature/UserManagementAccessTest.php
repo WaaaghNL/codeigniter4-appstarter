@@ -57,10 +57,10 @@ final class UserManagementAccessTest extends UserManagementTestCase
 
         $this->assertPostAccepted($path, $actor, self::NEW_DETAILS);
 
-        $stored = $this->reload($target);
+        $stored = $this->stored($target);
         $this->assertSame('changed', $stored->username);
         $this->assertSame('changed@example.test', $stored->email);
-        $this->assertTrue(password_verify(self::NEW_DETAILS['password'], $stored->password_hash));
+        $this->assertPassword(self::NEW_DETAILS['password'], $target);
         $this->assertGroups([$targetRole], $target);
     }
 
@@ -250,7 +250,7 @@ final class UserManagementAccessTest extends UserManagementTestCase
         $actor = $this->makeUser('actor', 'admin');
 
         $this->assertPostAccepted('shield/update/' . $actor->id, $actor, self::NEW_DETAILS);
-        $this->assertSame('changed@example.test', $this->reload($actor)->email);
+        $this->assertSame('changed@example.test', $this->stored($actor)->email);
     }
 
     public function testMatrixGivesAdminsTheRightToManageAdmins(): void
@@ -318,7 +318,7 @@ final class UserManagementAccessTest extends UserManagementTestCase
         $target = $this->makeUser('target', 'user');
         $super  = $this->makeUser('boss', 'superadmin');
 
-        $body = (string) $this->send('GET', 'shield', $actor)['response']->response()->getBody();
+        $body = $this->bodyOf($this->send('GET', 'shield', $actor));
 
         foreach (['edit', 'permissions', 'delete'] as $action) {
             $this->assertStringContainsString("shield/{$action}/{$target->id}\"", $body);
@@ -335,14 +335,14 @@ final class UserManagementAccessTest extends UserManagementTestCase
         $target = $this->makeUser('target', 'user');
         $path   = 'shield/permissions/' . $target->id;
 
-        $body = (string) $this->send('GET', $path, $this->makeUser('actor', 'admin'))['response']->response()->getBody();
+        $body = $this->bodyOf($this->send('GET', $path, $this->makeUser('actor', 'admin')));
         $this->assertStringContainsString('value="beta"', $body);
 
         foreach (['superadmin', 'admin', 'developer'] as $group) {
             $this->assertStringNotContainsString('value="' . $group . '"', $body);
         }
 
-        $body = (string) $this->send('GET', $path, $this->makeUser('boss', 'superadmin'))['response']->response()->getBody();
+        $body = $this->bodyOf($this->send('GET', $path, $this->makeUser('boss', 'superadmin')));
         $this->assertStringContainsString('value="superadmin"', $body);
     }
 }

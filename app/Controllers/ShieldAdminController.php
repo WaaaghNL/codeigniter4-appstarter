@@ -35,8 +35,7 @@ class ShieldAdminController extends BaseController
      */
     public function index(): string
     {
-        $actor = auth()->user();
-        $this->policy->assertCanList($actor);
+        $actor = $this->policy->assertCanList(auth()->user());
 
         $users = $this->userModel->withIdentities()->withGroups()->withPermissions()->findAll();
 
@@ -79,9 +78,8 @@ class ShieldAdminController extends BaseController
      */
     public function edit(string $id): string
     {
-        $actor = auth()->user();
-        $this->policy->assertCanEditUsers($actor);
-        $user = $this->userManager->findOrFail($this->userId($id));
+        $actor = $this->policy->assertCanEditUsers(auth()->user());
+        $user  = $this->userManager->findOrFail($this->userId($id));
         $this->policy->assertCanEdit($actor, $user);
 
         return $this->editForm($user, ['username' => $user->username, 'email' => $user->email]);
@@ -121,12 +119,11 @@ class ShieldAdminController extends BaseController
      */
     public function permissions(string $id): string
     {
-        $actor = auth()->user();
-        $this->policy->assertCanEditUsers($actor);
-        $user = $this->userManager->findOrFail($this->userId($id));
+        $actor = $this->policy->assertCanEditUsers(auth()->user());
+        $user  = $this->userManager->findOrFail($this->userId($id));
         $this->policy->assertCanChangeGroups($actor, $user);
 
-        return $this->permissionsForm($user);
+        return $this->permissionsForm($actor, $user);
     }
 
     /**
@@ -134,13 +131,13 @@ class ShieldAdminController extends BaseController
      */
     public function savePermissions(string $id): ResponseInterface
     {
-        $this->policy->assertCanEditUsers(auth()->user());
+        $actor  = $this->policy->assertCanEditUsers(auth()->user());
         $userId = $this->userId($id);
         $groups = $this->request->getPost('groups');
 
         return $this->save(
-            fn () => $this->userManager->setGroups(auth()->user(), $userId, $groups),
-            fn (array $errors): string => $this->permissionsForm($this->userManager->findOrFail($userId), $errors),
+            fn () => $this->userManager->setGroups($actor, $userId, $groups),
+            fn (array $errors): string => $this->permissionsForm($actor, $this->userManager->findOrFail($userId), $errors),
         );
     }
 
@@ -205,11 +202,11 @@ class ShieldAdminController extends BaseController
     /**
      * @param array<array-key, string> $errors
      */
-    private function permissionsForm(User $user, array $errors = []): string
+    private function permissionsForm(User $actor, User $user, array $errors = []): string
     {
         return view('shield/permissions', [
             'user'            => $user,
-            'availableGroups' => $this->policy->assignableGroups(auth()->user()),
+            'availableGroups' => $this->policy->assignableGroups($actor),
             'errors'          => $errors,
         ]);
     }

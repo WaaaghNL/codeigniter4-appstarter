@@ -6,6 +6,7 @@ namespace Tests\Support;
 
 use CodeIgniter\Config\Factories;
 use CodeIgniter\Exceptions\HTTPExceptionInterface;
+use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -68,6 +69,8 @@ abstract class UserManagementTestCase extends CIUnitTestCase
 
         $user = $model->findById($model->getInsertID());
 
+        $this->assertNotNull($user);
+
         return $user->syncGroups(...$groups);
     }
 
@@ -127,7 +130,7 @@ abstract class UserManagementTestCase extends CIUnitTestCase
         $result = $this->send('POST', $path, $actor, $params);
 
         $this->assertContains($result['status'], [302, 303], 'POST ' . $path);
-        $this->assertStringEndsWith('/shield', $result['response']->response()->getHeaderLine('Location'));
+        $this->assertStringEndsWith('/shield', $this->responseOf($result)->getHeaderLine('Location'));
         $this->assertArrayNotHasKey('error', $_SESSION);
     }
 
@@ -141,7 +144,51 @@ abstract class UserManagementTestCase extends CIUnitTestCase
      */
     protected function reload(User $user): ?User
     {
-        return $this->users()->findById($user->id);
+        return $this->users()->findById((int) $user->id);
+    }
+
+    /**
+     * The same as reload(), but the user must exist.
+     */
+    protected function stored(User $user): User
+    {
+        $stored = $this->reload($user);
+        $this->assertNotNull($stored, 'The user was deleted.');
+
+        return $stored;
+    }
+
+    protected function assertPassword(string $password, User $user): void
+    {
+        $this->assertTrue(password_verify($password, (string) $this->stored($user)->password_hash));
+    }
+
+    /**
+     * @param array{status: int, response: TestResponse|null} $result The result of send()
+     */
+    protected function responseOf(array $result): ResponseInterface
+    {
+        $this->assertNotNull($result['response'], 'The application must send a response, not crash.');
+
+        return $result['response']->response();
+    }
+
+    /**
+     * @param array{status: int, response: TestResponse|null} $result The result of send()
+     */
+    protected function bodyOf(array $result): string
+    {
+        return (string) $this->responseOf($result)->getBody();
+    }
+
+    /**
+     * The ID of the user that is logged in after the last request.
+     */
+    protected function loggedInId(): mixed
+    {
+        $user = $_SESSION['user'] ?? null;
+
+        return is_array($user) ? $user['id'] ?? null : null;
     }
 
     /**
@@ -149,7 +196,7 @@ abstract class UserManagementTestCase extends CIUnitTestCase
      */
     protected function assertGroups(array $groups, User $user): void
     {
-        $this->assertEqualsCanonicalizing($groups, $this->reload($user)->getGroups());
+        $this->assertEqualsCanonicalizing($groups, $this->stored($user)->getGroups());
     }
 
     /**
@@ -157,12 +204,11 @@ abstract class UserManagementTestCase extends CIUnitTestCase
      */
     protected function assertAccountUnchanged(User $user): void
     {
-        $stored = $this->reload($user);
+        $stored = $this->stored($user);
 
-        $this->assertNotNull($stored, 'The user was deleted.');
         $this->assertSame($user->username, $stored->username);
         $this->assertSame($user->username . '@example.test', $stored->email);
-        $this->assertTrue(password_verify(self::PASSWORD, $stored->password_hash));
+        $this->assertPassword(self::PASSWORD, $user);
         $this->assertEqualsCanonicalizing($user->getGroups(), $stored->getGroups());
     }
 

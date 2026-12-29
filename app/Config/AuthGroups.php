@@ -70,6 +70,8 @@ class AuthGroups extends ShieldAuthGroups
      * The available permissions in the system.
      *
      * If a permission is not listed here it cannot be used.
+     *
+     * @var array<string, string>
      */
     public array $permissions = [
         'admin.access'        => 'Can access the sites admin area',
@@ -88,6 +90,8 @@ class AuthGroups extends ShieldAuthGroups
      * Maps permissions to groups.
      *
      * This defines group-level permissions.
+     *
+     * @var array<string, list<string>>
      */
     public array $matrix = [
         'superadmin' => [

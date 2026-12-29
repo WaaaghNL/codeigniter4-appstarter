@@ -3,8 +3,8 @@ includes:
     - vendor/codeigniter/phpstan-codeigniter/extension.neon
 
 parameters:
-    # The highest level is 10. Increase the level in small steps.
-    level: 5
+    # 10 is the highest level. Do not decrease it, and do not add a baseline.
+    level: 10
 
     tmpDir: writable/cache/phpstan
 
@@ -20,12 +20,6 @@ parameters:
             - app/Views/*
             - app/ThirdParty/*
             - writable/*
-
-    ignoreErrors:
-        # This is an example test of CodeIgniter. The PHPDoc of find() is too strict.
-        -
-            identifier: method.impossibleType
-            path: tests/database/ExampleDatabaseTest.php
 
     # Shield and Tasks add these services.
     codeigniter:

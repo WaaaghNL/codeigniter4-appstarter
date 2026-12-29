@@ -8,6 +8,7 @@ use App\Libraries\DefaultPasswordValidator;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use CodeIgniter\Shield\Authentication\Authenticators\Session;
+use CodeIgniter\Shield\Entities\User;
 
 /**
  * Reports accounts that still have the public password of older versions. It changes nothing.
@@ -30,14 +31,18 @@ final class CheckDefaultPassword extends BaseCommand
     {
         $rows = [];
 
-        foreach ($this->accounts() as $account) {
-            if (service('passwords')->verify(DefaultPasswordValidator::OLD_DEFAULT_PASSWORD, (string) $account['hash'])) {
+        foreach ($this->users() as $user) {
+            foreach ($user->getIdentities(Session::ID_TYPE_EMAIL_PASSWORD) as $identity) {
+                if (! service('passwords')->verify(DefaultPasswordValidator::OLD_DEFAULT_PASSWORD, (string) $identity->secret2)) {
+                    continue;
+                }
+
                 $rows[] = [
-                    $account['user_id'],
-                    $account['username'] ?? '',
-                    $account['email'],
-                    implode(', ', $this->groups((int) $account['user_id'])),
-                    $account['deleted_at'] === null ? 'no' : 'yes',
+                    (string) $user->id,
+                    (string) $user->username,
+                    (string) $identity->secret,
+                    implode(', ', array_filter($user->getGroups() ?? [], is_string(...))),
+                    $user->deleted_at === null ? 'no' : 'yes',
                 ];
             }
         }
@@ -56,47 +61,25 @@ final class CheckDefaultPassword extends BaseCommand
     }
 
     /**
-     * Reads all accounts with a password, also the deleted ones, in small batches.
+     * Reads all users, also the deleted ones, in small batches.
      *
-     * @return iterable<array<string, int|string|null>>
+     * @return iterable<User>
      */
-    private function accounts(): iterable
+    private function users(): iterable
     {
-        $tables     = config('Auth')->tables;
-        $users      = $tables['users'];
-        $identities = $tables['identities'];
-        $lastId     = 0;
+        $model  = auth()->getProvider();
+        $offset = 0;
 
         do {
-            $batch = db_connect(config('Auth')->DBGroup)->table($identities)
-                ->select("{$identities}.id, {$identities}.user_id, {$identities}.secret AS email, {$identities}.secret2 AS hash")
-                ->select("{$users}.username, {$users}.deleted_at")
-                ->join($users, "{$users}.id = {$identities}.user_id")
-                ->where("{$identities}.type", Session::ID_TYPE_EMAIL_PASSWORD)
-                ->where("{$identities}.id >", $lastId)
-                ->orderBy("{$identities}.id")
-                ->limit(self::BATCH_SIZE)
-                ->get()
-                ->getResultArray();
+            $batch = $model->withDeleted()
+                ->withIdentities()
+                ->withGroups()
+                ->orderBy('id')
+                ->findAll(self::BATCH_SIZE, $offset);
 
-            foreach ($batch as $account) {
-                $lastId = (int) $account['id'];
+            yield from $batch;
 
-                yield $account;
-            }
+            $offset += self::BATCH_SIZE;
         } while ($batch !== []);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function groups(int $userId): array
-    {
-        $rows = db_connect(config('Auth')->DBGroup)->table(config('Auth')->tables['groups_users'])
-            ->where('user_id', $userId)
-            ->get()
-            ->getResultArray();
-
-        return array_column($rows, 'group');
     }
 }

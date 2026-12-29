@@ -5,6 +5,7 @@ declare(strict_types=1);
 use CodeIgniter\Config\Factories;
 use CodeIgniter\Database\Config as DatabaseConnections;
 use CodeIgniter\Shield\Entities\User;
+use Config\Database;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\UserManagementTestCase;
 
@@ -46,8 +47,8 @@ final class LastSuperadminTest extends UserManagementTestCase
         parent::resetFactories();
 
         if ($this->usesSqlite()) {
-            config('Database')->tests['database']    = $this->databaseFile;
-            config('Database')->tests['busyTimeout'] = 10_000;
+            config(Database::class)->tests['database']    = $this->databaseFile;
+            config(Database::class)->tests['busyTimeout'] = 10_000;
         }
     }
 
@@ -123,7 +124,7 @@ final class LastSuperadminTest extends UserManagementTestCase
             . '$run($argv[4]); $run($argv[2]); echo "ready\n"; usleep((int) $argv[3]); $run("COMMIT");';
 
         $process = proc_open(
-            [PHP_BINARY, '-r', $code, '--', json_encode(config('Database')->tests), $sql, (string) self::LOCK_MICROSECONDS, $lock],
+            [PHP_BINARY, '-r', $code, '--', json_encode(config(Database::class)->tests, JSON_THROW_ON_ERROR), $sql, (string) self::LOCK_MICROSECONDS, $lock],
             [1 => ['pipe', 'w']],
             $pipes,
         );
@@ -135,7 +136,7 @@ final class LastSuperadminTest extends UserManagementTestCase
 
     private function usesSqlite(): bool
     {
-        return config('Database')->tests['DBDriver'] === 'SQLite3';
+        return config(Database::class)->tests['DBDriver'] === 'SQLite3';
     }
 
     private function disconnect(): void

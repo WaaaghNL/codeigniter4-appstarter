@@ -39,6 +39,7 @@ final class CreateSuperadmin extends BaseCommand
             return EXIT_ERROR;
         }
 
+        $username = $params['username'] ?? CLI::getOption('username') ?? self::DEFAULT_USERNAME;
         $email    = CLI::prompt('Email address');
         $password = $this->promptPassword('Password');
 
@@ -50,7 +51,8 @@ final class CreateSuperadmin extends BaseCommand
 
         try {
             $manager->createFirstSuperadmin(
-                $params['username'] ?? CLI::getOption('username') ?? self::DEFAULT_USERNAME,
+                // An option without a value is true. That is not a valid username.
+                is_string($username) ? $username : '',
                 $email,
                 $password,
             );
