@@ -22,7 +22,7 @@ final class HealthTest extends CIUnitTestCase
 
         // Check the baseURL in .env
         if (is_file(HOMEPATH . '.env')) {
-            $env = preg_grep('/^app\.baseURL = ./', file(HOMEPATH . '.env')) !== false;
+            $env = preg_grep('/^app\.baseURL = ./', file(HOMEPATH . '.env') ?: []) !== false;
         }
 
         if ($env) {

@@ -1,162 +1,213 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
+use App\Exceptions\ForbiddenException;
+use App\Exceptions\InvalidUserInputException;
+use App\Exceptions\UserNotSavedException;
+use App\Libraries\UserManagementPolicy;
+use App\Libraries\UserManager;
+use CodeIgniter\Exceptions\PageNotFoundException;
+use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User;
 use CodeIgniter\Shield\Models\UserModel;
-use CodeIgniter\HTTP\RedirectResponse;
-use Config\AuthGroups;
 
+/**
+ * Gebruikersbeheer. De regels staan in UserManagementPolicy, het opslaan in UserManager.
+ */
 class ShieldAdminController extends BaseController
 {
     protected UserModel $userModel;
+    private readonly UserManagementPolicy $policy;
+    private readonly UserManager $userManager;
 
     public function __construct()
     {
-        $this->userModel = auth()->getProvider();
-    }
-
-    /**
-     * Controle of gebruiker superadmin is
-     */
-    private function checkAccess(): void
-    {
-        if (! auth()->user()?->inGroup('superadmin', 'admin')) {
-            throw \CodeIgniter\Exceptions\PageForbiddenException::forPageForbidden();
-        }
+        $this->userModel   = auth()->getProvider();
+        $this->policy      = new UserManagementPolicy();
+        $this->userManager = new UserManager($this->userModel, $this->policy);
     }
 
     /**
      * Lijst gebruikers
      */
-    public function index()
+    public function index(): string
     {
-        $this->checkAccess();
+        $actor = $this->policy->assertCanList(auth()->user());
 
-        $users = $this->userModel->findAll();
+        $users = $this->userModel->withIdentities()->withGroups()->withPermissions()->findAll();
 
         return view('shield/index', [
-            'users' => $users
+            'canCreate' => $this->policy->canCreate($actor),
+            'rows'      => array_map(fn (User $user): array => [
+                'user'            => $user,
+                'canEdit'         => $this->policy->canEdit($actor, $user),
+                'canChangeGroups' => $this->policy->canChangeGroups($actor, $user),
+                'canDelete'       => $this->policy->canDelete($actor, $user),
+            ], $users),
         ]);
     }
 
     /**
      * Toon formulier gebruiker toevoegen
      */
-    public function create()
+    public function create(): string
     {
-        $this->checkAccess();
+        $this->policy->assertCanCreate(auth()->user());
 
-        return view('shield/create');
+        return view('shield/create', ['input' => [], 'errors' => []]);
     }
 
     /**
      * Opslaan nieuwe gebruiker
      */
-    public function store(): RedirectResponse
+    public function store(): ResponseInterface
     {
-        $this->checkAccess();
+        $input = $this->accountInput();
 
-        $user = new User([
-            'username' => $this->request->getPost('username'),
-            'email'    => $this->request->getPost('email'),
-            'password' => $this->request->getPost('password'),
-            'active'   => 1,
-        ]);
-
-        $this->userModel->save($user);
-		
-		// To get the complete user object with ID, we need to get from the database
-		$user = $this->userModel->findById($users->getInsertID());
-
-		// Add to default group
-		$this->userModel->addToDefaultGroup($user);
-
-        return redirect()->to('/shield');
+        return $this->save(
+            fn () => $this->userManager->create(auth()->user(), $input),
+            static fn (array $errors): string => view('shield/create', ['input' => array_filter($input, is_string(...)), 'errors' => $errors]),
+        );
     }
 
     /**
      * Bewerkformulier
      */
-    public function edit(int $id)
+    public function edit(string $id): string
     {
-        $this->checkAccess();
+        $actor = $this->policy->assertCanEditUsers(auth()->user());
+        $user  = $this->userManager->findOrFail($this->userId($id));
+        $this->policy->assertCanEdit($actor, $user);
 
-        $user = $this->userModel->find($id);
-
-        return view('shield/edit', [
-            'user' => $user
-        ]);
+        return $this->editForm($user, ['username' => $user->username, 'email' => $user->email]);
     }
 
     /**
      * Opslaan wijzigingen
      */
-    public function update(int $id): RedirectResponse
+    public function update(string $id): ResponseInterface
     {
-        $this->checkAccess();
+        $this->policy->assertCanEditUsers(auth()->user());
+        $userId = $this->userId($id);
+        $input  = $this->accountInput();
 
-        $user = $this->userModel->find($id);
-
-        $user->username = $this->request->getPost('username');
-        $user->email    = $this->request->getPost('email');
-
-        if (! empty($this->request->getPost('password'))) {
-            $user->password = $this->request->getPost('password');
-        }
-
-        $this->userModel->save($user);
-
-        return redirect()->to('/shield');
+        return $this->save(
+            fn () => $this->userManager->update(auth()->user(), $userId, $input),
+            fn (array $errors): string => $this->editForm($this->userManager->findOrFail($userId), array_filter($input, is_string(...)), $errors),
+        );
     }
 
     /**
      * Verwijderen gebruiker
      */
-    public function delete(int $id): RedirectResponse
+    public function delete(string $id): ResponseInterface
     {
-        $this->checkAccess();
+        $this->policy->assertCanDeleteUsers(auth()->user());
+        $userId = $this->userId($id);
 
-        $user = $this->userModel->find($id);
+        return $this->save(
+            fn () => $this->userManager->delete(auth()->user(), $userId),
+            static fn (array $errors): string => view('shield/error', ['errors' => $errors]),
+        );
+    }
 
-        if ($user) {
-            $this->userModel->delete($id);
+    /**
+     * Alleen groepen aanpassen
+     */
+    public function permissions(string $id): string
+    {
+        $actor = $this->policy->assertCanEditUsers(auth()->user());
+        $user  = $this->userManager->findOrFail($this->userId($id));
+        $this->policy->assertCanChangeGroups($actor, $user);
+
+        return $this->permissionsForm($actor, $user);
+    }
+
+    /**
+     * Groepen opslaan
+     */
+    public function savePermissions(string $id): ResponseInterface
+    {
+        $actor  = $this->policy->assertCanEditUsers(auth()->user());
+        $userId = $this->userId($id);
+        $groups = $this->request->getPost('groups');
+
+        return $this->save(
+            fn () => $this->userManager->setGroups($actor, $userId, $groups),
+            fn (array $errors): string => $this->permissionsForm($actor, $this->userManager->findOrFail($userId), $errors),
+        );
+    }
+
+    /**
+     * Voert de wijziging uit. Toont bij een fout het formulier opnieuw, met de foutmeldingen.
+     *
+     * @param callable(): void                           $change
+     * @param callable(array<array-key, string>): string $showForm
+     *
+     * @throws ForbiddenException|PageNotFoundException
+     */
+    private function save(callable $change, callable $showForm): ResponseInterface
+    {
+        try {
+            $change();
+        } catch (InvalidUserInputException $e) {
+            return $this->response
+                ->setStatusCode(ResponseInterface::HTTP_UNPROCESSABLE_ENTITY)
+                ->setBody($showForm($e->getErrors()));
+        } catch (UserNotSavedException $e) {
+            return $this->response
+                ->setStatusCode(ResponseInterface::HTTP_SERVICE_UNAVAILABLE)
+                ->setBody($showForm([$e->getMessage()]));
         }
 
         return redirect()->to('/shield');
     }
 
     /**
-     * Alleen groepen aanpassen
+     * @return array<string, mixed>
      */
-
-	public function permissions(int $id)
-	{
-		$this->checkAccess();
-
-		$user = $this->userModel->find($id);
-
-		$authGroups = config(AuthGroups::class);
-
-		return view('shield/permissions', [
-			'user' => $user,
-			'availableGroups' => array_keys($authGroups->groups),
-		]);
-	}
+    private function accountInput(): array
+    {
+        return [
+            'username' => $this->request->getPost('username'),
+            'email'    => $this->request->getPost('email'),
+            'password' => $this->request->getPost('password'),
+        ];
+    }
 
     /**
-     * Groepen opslaan
+     * De route laat alleen cijfers toe, maar het getal kan te groot zijn.
+     *
+     * @throws PageNotFoundException
      */
-    public function savePermissions(int $id): RedirectResponse
+    private function userId(string $id): int
     {
-        $this->checkAccess();
+        $userId = filter_var(ltrim($id, '0'), FILTER_VALIDATE_INT);
 
-        $user = $this->userModel->find($id);
+        return $userId === false ? throw PageNotFoundException::forPageNotFound() : $userId;
+    }
 
-        $groups = $this->request->getPost('groups');
+    /**
+     * @param array<string, mixed>     $input
+     * @param array<array-key, string> $errors
+     */
+    private function editForm(User $user, array $input, array $errors = []): string
+    {
+        return view('shield/edit', ['user' => $user, 'input' => $input, 'errors' => $errors]);
+    }
 
-        $user->syncGroups(...$groups);	
-
-        return redirect()->to('/shield');
+    /**
+     * @param array<array-key, string> $errors
+     */
+    private function permissionsForm(User $actor, User $user, array $errors = []): string
+    {
+        return view('shield/permissions', [
+            'user'            => $user,
+            'availableGroups' => $this->policy->assignableGroups($actor),
+            'errors'          => $errors,
+        ]);
     }
 }

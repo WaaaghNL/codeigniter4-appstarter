@@ -7,17 +7,19 @@
 
 <h1>Gebruiker aanmaken</h1>
 
+<?= view('shield/messages', ['errors' => $errors]) ?>
+
 <form action="/shield/store" method="post">
     <?= csrf_field() ?>
 
     <p>
         <label>Gebruikersnaam</label><br>
-        <input type="text" name="username">
+        <input type="text" name="username" value="<?= esc($input['username'] ?? '') ?>">
     </p>
 
     <p>
         <label>Email</label><br>
-        <input type="email" name="email">
+        <input type="email" name="email" value="<?= esc($input['email'] ?? '') ?>">
     </p>
 
     <p>

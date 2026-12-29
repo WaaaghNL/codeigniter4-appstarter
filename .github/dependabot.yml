@@ -1,0 +1,55 @@
+# Dependabot keeps the dependencies up to date.
+# It also makes a pull request when a dependency has a security problem.
+version: 2
+
+updates:
+  # ---- PHP (Composer) ----
+  - package-ecosystem: composer
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "composer"
+      include: scope
+    groups:
+      # Small updates come together in one pull request.
+      php-minor-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+        exclude-patterns:
+          - "codeigniter4/*"
+      # CodeIgniter has its own pull request. Read the release notes.
+      codeigniter:
+        applies-to: version-updates
+        patterns:
+          - "codeigniter4/*"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Do major updates of the framework by hand.
+      - dependency-name: "codeigniter4/*"
+        update-types:
+          - version-update:semver-major
+
+  # ---- GitHub Actions ----
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "actions"
+    groups:
+      actions:
+        patterns:
+          - "*"

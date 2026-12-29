@@ -13,7 +13,8 @@ declare(strict_types=1);
 
 namespace Config;
 
-use CodeIgniter\Shield\Config\Auth as ShieldAuth;
+use App\Libraries\DefaultPasswordValidator;
+use CodeIgniter\Exceptions\ConfigException;
 use CodeIgniter\Shield\Authentication\Actions\ActionInterface;
 use CodeIgniter\Shield\Authentication\AuthenticatorInterface;
 use CodeIgniter\Shield\Authentication\Authenticators\AccessTokens;
@@ -25,6 +26,7 @@ use CodeIgniter\Shield\Authentication\Passwords\DictionaryValidator;
 use CodeIgniter\Shield\Authentication\Passwords\NothingPersonalValidator;
 use CodeIgniter\Shield\Authentication\Passwords\PwnedValidator;
 use CodeIgniter\Shield\Authentication\Passwords\ValidatorInterface;
+use CodeIgniter\Shield\Config\Auth as ShieldAuth;
 use CodeIgniter\Shield\Models\UserModel;
 
 class Auth extends ShieldAuth
@@ -44,6 +46,8 @@ class Auth extends ShieldAuth
      * --------------------------------------------------------------------
      * View files
      * --------------------------------------------------------------------
+     *
+     * @var array<string, string>
      */
     public array $views = [
         'login'                       => '\CodeIgniter\Shield\Views\login',
@@ -72,6 +76,8 @@ class Auth extends ShieldAuth
      *
      * If you need more flexibility you can override the `getUrl()` method
      * to apply any logic you may need.
+     *
+     * @var array<string, string>
      */
     public array $redirects = [
         'register'          => '/',
@@ -276,6 +282,7 @@ class Auth extends ShieldAuth
         NothingPersonalValidator::class,
         DictionaryValidator::class,
         // PwnedValidator::class,
+        DefaultPasswordValidator::class,
     ];
 
     /**
@@ -283,6 +290,8 @@ class Auth extends ShieldAuth
      * Valid login fields
      * --------------------------------------------------------------------
      * Fields that are available to be used as credentials for login.
+     *
+     * @var list<string>
      */
     public array $validFields = [
         'email',
@@ -302,6 +311,8 @@ class Auth extends ShieldAuth
      * fields to be considered as "personal" by the NothingPersonalValidator.
      * For example:
      *     $personalFields = ['firstname', 'lastname'];
+     *
+     * @var list<string>
      */
     public array $personalFields = [];
 
@@ -442,10 +453,9 @@ class Auth extends ShieldAuth
      */
     public function loginRedirect(): string
     {
-        $session = session();
-        $url     = $session->getTempdata('beforeLoginUrl') ?? setting('Auth.redirects')['login'];
+        $url = session()->getTempdata('beforeLoginUrl');
 
-        return $this->getUrl($url);
+        return $this->getUrl(is_string($url) ? $url : $this->redirectSetting('login'));
     }
 
     /**
@@ -454,9 +464,7 @@ class Auth extends ShieldAuth
      */
     public function logoutRedirect(): string
     {
-        $url = setting('Auth.redirects')['logout'];
-
-        return $this->getUrl($url);
+        return $this->getUrl($this->redirectSetting('logout'));
     }
 
     /**
@@ -465,9 +473,7 @@ class Auth extends ShieldAuth
      */
     public function registerRedirect(): string
     {
-        $url = setting('Auth.redirects')['register'];
-
-        return $this->getUrl($url);
+        return $this->getUrl($this->redirectSetting('register'));
     }
 
     /**
@@ -476,9 +482,7 @@ class Auth extends ShieldAuth
      */
     public function forcePasswordResetRedirect(): string
     {
-        $url = setting('Auth.redirects')['force_reset'];
-
-        return $this->getUrl($url);
+        return $this->getUrl($this->redirectSetting('force_reset'));
     }
 
     /**
@@ -487,9 +491,7 @@ class Auth extends ShieldAuth
      */
     public function permissionDeniedRedirect(): string
     {
-        $url = setting('Auth.redirects')['permission_denied'];
-
-        return $this->getUrl($url);
+        return $this->getUrl($this->redirectSetting('permission_denied'));
     }
 
     /**
@@ -498,9 +500,18 @@ class Auth extends ShieldAuth
      */
     public function groupDeniedRedirect(): string
     {
-        $url = setting('Auth.redirects')['group_denied'];
+        return $this->getUrl($this->redirectSetting('group_denied'));
+    }
 
-        return $this->getUrl($url);
+    /**
+     * Reads one of the redirects. A site can store its own values with setting().
+     */
+    private function redirectSetting(string $name): string
+    {
+        $redirects = setting('Auth.redirects');
+        $url       = is_array($redirects) ? $redirects[$name] ?? null : null;
+
+        return is_string($url) ? $url : throw new ConfigException("Auth.redirects: \"{$name}\" must be a string.");
     }
 
     /**

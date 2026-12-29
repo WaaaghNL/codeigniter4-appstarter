@@ -1,0 +1,62 @@
+# Checks that do not need a database.
+name: Code Quality
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  schedule:
+    # Each week, so that a new security advisory also shows without a commit.
+    - cron: '15 6 * * 1'
+
+concurrency:
+  group: quality-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Static analysis and code style
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # Use the lowest PHP version that composer.json permits.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@44454db4f0199b8b9685a5d763dc37cbf79108e1 # 2.36.0
+        with:
+          php-version: '8.2'
+          tools: composer
+          extensions: intl, json, mbstring, mysqlnd, xml, sqlite3
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-progress --no-interaction
+
+      # PHPStan and PHP-CS-Fixer keep their caches in writable/cache.
+      - name: Cache analysis results
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: writable/cache
+          key: analysis-${{ runner.os }}-${{ github.sha }}
+          restore-keys: analysis-${{ runner.os }}-
+
+      - name: Security advisories in dependencies
+        run: composer audit --no-interaction
+
+      # All checks run, also after a failure. Thus one run shows all errors.
+      - name: PHPStan
+        if: ${{ !cancelled() }}
+        run: vendor/bin/phpstan analyse --no-progress --error-format=github
+
+      - name: Code style
+        if: ${{ !cancelled() }}
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff --no-interaction

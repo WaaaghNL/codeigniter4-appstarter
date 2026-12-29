@@ -31,7 +31,7 @@ final class ExampleDatabaseTest extends CIUnitTestCase
         $this->setPrivateProperty($model, 'useSoftDeletes', true);
         $this->setPrivateProperty($model, 'tempUseSoftDeletes', true);
 
-        /** @var stdClass $object */
+        /** @var object{id: int}&stdClass $object */
         $object = $model->first();
         $model->delete($object->id);
 
@@ -39,8 +39,6 @@ final class ExampleDatabaseTest extends CIUnitTestCase
         $this->assertNull($model->find($object->id));
 
         // ... but it should still be in the database
-        $result = $model->builder()->where('id', $object->id)->get()->getResult();
-
-        $this->assertCount(1, $result);
+        $this->assertSame(1, $model->builder()->where('id', $object->id)->countAllResults());
     }
 }

@@ -1,0 +1,29 @@
+# PHPStan checks the code without running it.
+includes:
+    - vendor/codeigniter/phpstan-codeigniter/extension.neon
+
+parameters:
+    # 10 is the highest level. Do not decrease it, and do not add a baseline.
+    level: 10
+
+    tmpDir: writable/cache/phpstan
+
+    paths:
+        - app
+        - tests
+
+    bootstrapFiles:
+        - vendor/codeigniter4/framework/system/Test/bootstrap.php
+
+    excludePaths:
+        analyseAndScan:
+            - app/Views/*
+            - app/ThirdParty/*
+            - writable/*
+
+    # Shield and Tasks add these services.
+    codeigniter:
+        schemaCacheDirectory: %currentWorkingDirectory%/writable/cache/phpstan
+        additionalServices:
+            - CodeIgniter\Shield\Config\Services
+            - CodeIgniter\Tasks\Config\Services

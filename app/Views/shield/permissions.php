@@ -9,9 +9,13 @@
 
 <h3><?= esc($user->username) ?></h3>
 
+<?= view('shield/messages', ['errors' => $errors]) ?>
+
 <?php $groups = $user->getGroups(); ?>
 
 <form method="post" action="/shield/permissions/<?= esc($user->id) ?>">
+    <?= csrf_field() ?>
+
 	<?php foreach ($availableGroups as $group): ?>
 
 	<p>
@@ -34,7 +38,7 @@
 </form>
 
 <p>
-    <a= site_url('shield') ?>
+    <a href="<?= site_url('shield') ?>">Terug</a>
 </p>
 
 </body>
