@@ -7,7 +7,7 @@ $routes->get('/', 'Home::index');
 
 service('auth')->routes($routes);
 
-/* Shield Admin */
+// Shield Admin
 $routes->group('shield', static function ($routes) {
     $routes->get('/', 'ShieldAdminController::index');
     $routes->get('create', 'ShieldAdminController::create');

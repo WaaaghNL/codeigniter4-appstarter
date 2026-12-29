@@ -1,0 +1,49 @@
+# Semgrep looks for security problems in the code, such as SQL injection and XSS.
+name: Semgrep
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  schedule:
+    # Each week, so that a new rule also works without a commit.
+    - cron: '45 5 * * 1'
+
+concurrency:
+  group: semgrep-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SEMGREP_VERSION: '1.190.0'
+
+jobs:
+  scan:
+    name: Security scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # pipx is part of the GitHub runner.
+      - name: Install Semgrep
+        run: pipx install "semgrep==${SEMGREP_VERSION}"
+
+      - name: Scan
+        run: |
+          semgrep scan \
+            --config p/php \
+            --error \
+            --metrics off \
+            --exclude vendor \
+            --exclude public/vendor \
+            --exclude writable \
+            --exclude builds \
+            --exclude app/ThirdParty

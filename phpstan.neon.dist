@@ -1,0 +1,34 @@
+# PHPStan checks the code without running it.
+includes:
+    - vendor/codeigniter/phpstan-codeigniter/extension.neon
+
+parameters:
+    # The highest level is 10. Increase the level in small steps.
+    level: 5
+
+    tmpDir: writable/cache/phpstan
+
+    paths:
+        - app
+        - tests
+
+    bootstrapFiles:
+        - vendor/codeigniter4/framework/system/Test/bootstrap.php
+
+    excludePaths:
+        analyseAndScan:
+            - app/Views/*
+            - app/ThirdParty/*
+            - writable/*
+
+    ignoreErrors:
+        # This is an example test of CodeIgniter. The PHPDoc of find() is too strict.
+        -
+            identifier: method.impossibleType
+            path: tests/database/ExampleDatabaseTest.php
+
+    # Shield and Tasks add these services.
+    codeigniter:
+        additionalServices:
+            - CodeIgniter\Shield\Config\Services
+            - CodeIgniter\Tasks\Config\Services

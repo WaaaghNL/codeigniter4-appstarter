@@ -25,34 +25,6 @@ final class UserManagementAccessTest extends UserManagementTestCase
     }
 
     /**
-     * @return iterable<string, array{string, string, bool}>
-     */
-    public static function provideEdit(): iterable
-    {
-        yield from self::matrix([
-            'superadmin' => ['superadmin', 'admin', 'developer', 'user'],
-            'admin'      => ['user'],
-            'developer'  => ['user'],
-            'user'       => [],
-            'visitor'    => [],
-        ]);
-    }
-
-    /**
-     * @return iterable<string, array{string, string, bool}>
-     */
-    public static function provideDelete(): iterable
-    {
-        yield from self::matrix([
-            'superadmin' => ['superadmin', 'admin', 'developer', 'user'],
-            'admin'      => ['user'],
-            'developer'  => [],
-            'user'       => [],
-            'visitor'    => [],
-        ]);
-    }
-
-    /**
      * @param array<string, list<string>> $allowed
      *
      * @return iterable<string, array{string, string, bool}>
@@ -66,7 +38,7 @@ final class UserManagementAccessTest extends UserManagementTestCase
         }
     }
 
-    #[DataProvider('provideEdit')]
+    #[DataProvider('provideUpdate')]
     public function testUpdate(string $actorRole, string $targetRole, bool $allowed): void
     {
         $actor  = $this->actor($actorRole);
@@ -92,6 +64,20 @@ final class UserManagementAccessTest extends UserManagementTestCase
         $this->assertGroups([$targetRole], $target);
     }
 
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function provideUpdate(): iterable
+    {
+        yield from self::matrix([
+            'superadmin' => ['superadmin', 'admin', 'developer', 'user'],
+            'admin'      => ['user'],
+            'developer'  => ['user'],
+            'user'       => [],
+            'visitor'    => [],
+        ]);
+    }
+
     #[DataProvider('provideDelete')]
     public function testDelete(string $actorRole, string $targetRole, bool $allowed): void
     {
@@ -111,22 +97,20 @@ final class UserManagementAccessTest extends UserManagementTestCase
     }
 
     /**
-     * @return iterable<string, array{string, bool}>
+     * @return iterable<string, array{string, string, bool}>
      */
-    public static function provideCreate(): iterable
+    public static function provideDelete(): iterable
     {
-        yield 'superadmin' => ['superadmin', true];
-
-        yield 'admin' => ['admin', true];
-
-        yield 'developer' => ['developer', true];
-
-        yield 'user' => ['user', false];
-
-        yield 'visitor' => ['visitor', false];
+        yield from self::matrix([
+            'superadmin' => ['superadmin', 'admin', 'developer', 'user'],
+            'admin'      => ['user'],
+            'developer'  => [],
+            'user'       => [],
+            'visitor'    => [],
+        ]);
     }
 
-    #[DataProvider('provideCreate')]
+    #[DataProvider('provideCreateAndList')]
     public function testCreateAndList(string $actorRole, bool $allowed): void
     {
         $actor = $this->actor($actorRole);
@@ -150,9 +134,47 @@ final class UserManagementAccessTest extends UserManagementTestCase
     }
 
     /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideCreateAndList(): iterable
+    {
+        yield 'superadmin' => ['superadmin', true];
+
+        yield 'admin' => ['admin', true];
+
+        yield 'developer' => ['developer', true];
+
+        yield 'user' => ['user', false];
+
+        yield 'visitor' => ['visitor', false];
+    }
+
+    /**
+     * @param list<string> $before
+     * @param list<string> $after
+     */
+    #[DataProvider('provideChangeGroups')]
+    public function testChangeGroups(string $actorRole, array $before, array $after, bool $allowed): void
+    {
+        $actor  = $this->actor($actorRole);
+        $target = $this->makeUser('target', ...$before);
+        $path   = 'shield/permissions/' . $target->id;
+
+        if ($allowed) {
+            $this->assertPostAccepted($path, $actor, ['groups' => $after]);
+            $this->assertGroups($after, $target);
+
+            return;
+        }
+
+        $this->assertPostStatus(403, $path, $actor, ['groups' => $after]);
+        $this->assertGroups($before, $target);
+    }
+
+    /**
      * @return iterable<string, array{string, list<string>, list<string>, bool}>
      */
-    public static function provideGroupChanges(): iterable
+    public static function provideChangeGroups(): iterable
     {
         foreach (['superadmin', 'admin', 'developer'] as $group) {
             yield "superadmin gives {$group}" => ['superadmin', ['user'], ['user', $group], true];
@@ -175,28 +197,6 @@ final class UserManagementAccessTest extends UserManagementTestCase
         yield 'visitor gives beta' => ['visitor', ['user'], ['user', 'beta'], false];
     }
 
-    /**
-     * @param list<string> $before
-     * @param list<string> $after
-     */
-    #[DataProvider('provideGroupChanges')]
-    public function testChangeGroups(string $actorRole, array $before, array $after, bool $allowed): void
-    {
-        $actor  = $this->actor($actorRole);
-        $target = $this->makeUser('target', ...$before);
-        $path   = 'shield/permissions/' . $target->id;
-
-        if ($allowed) {
-            $this->assertPostAccepted($path, $actor, ['groups' => $after]);
-            $this->assertGroups($after, $target);
-
-            return;
-        }
-
-        $this->assertPostStatus(403, $path, $actor, ['groups' => $after]);
-        $this->assertGroups($before, $target);
-    }
-
     public function testRefusedGroupChangeSavesNothing(): void
     {
         $actor  = $this->makeUser('actor', 'admin');
@@ -205,20 +205,6 @@ final class UserManagementAccessTest extends UserManagementTestCase
         // "beta" is allowed for this actor, "admin" is not.
         $this->assertPostStatus(403, 'shield/permissions/' . $target->id, $actor, ['groups' => ['beta', 'admin']]);
         $this->assertGroups(['user'], $target);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function provideRoles(): iterable
-    {
-        yield 'superadmin' => ['superadmin'];
-
-        yield 'admin' => ['admin'];
-
-        yield 'developer' => ['developer'];
-
-        yield 'user' => ['user'];
     }
 
     #[DataProvider('provideRoles')]
@@ -243,6 +229,20 @@ final class UserManagementAccessTest extends UserManagementTestCase
 
         $this->assertPostStatus(403, 'shield/delete/' . $actor->id, $actor);
         $this->assertAccountUnchanged($actor);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRoles(): iterable
+    {
+        yield 'superadmin' => ['superadmin'];
+
+        yield 'admin' => ['admin'];
+
+        yield 'developer' => ['developer'];
+
+        yield 'user' => ['user'];
     }
 
     public function testAdminEditsOwnDetails(): void

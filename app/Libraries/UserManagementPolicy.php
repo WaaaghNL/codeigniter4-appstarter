@@ -18,8 +18,7 @@ use CodeIgniter\Shield\Entities\User;
  */
 final class UserManagementPolicy
 {
-    public const SUPERADMIN = 'superadmin';
-
+    public const SUPERADMIN     = 'superadmin';
     private const CREATE        = 'users.create';
     private const EDIT          = 'users.edit';
     private const DELETE        = 'users.delete';
@@ -87,9 +86,9 @@ final class UserManagementPolicy
     public function canAssignGroup(User $actor, string $group): bool
     {
         return match (true) {
-            $group === self::SUPERADMIN   => $actor->inGroup(self::SUPERADMIN),
-            $this->isAdminGroup($group)   => $actor->can(self::MANAGE_ADMINS),
-            default                       => true,
+            $group === self::SUPERADMIN => $actor->inGroup(self::SUPERADMIN),
+            $this->isAdminGroup($group) => $actor->can(self::MANAGE_ADMINS),
+            default                     => true,
         };
     }
 

@@ -18,6 +18,11 @@ final class ShieldLoginTest extends UserManagementTestCase
 {
     private User $user;
 
+    /**
+     * @var list<array<string, mixed>>
+     */
+    private array $sentEmails = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -53,18 +58,18 @@ final class ShieldLoginTest extends UserManagementTestCase
     {
         config('Email')->fromEmail = 'app@example.test';
 
-        $sent = null;
-        Events::on('email', static function (array $archive) use (&$sent): void {
-            $sent = $archive;
+        Events::on('email', function (array $archive): void {
+            $this->sentEmails[] = $archive;
         });
         Services::injectMock('email', new MockEmail(config(Email::class)));
 
         $email = ['email' => $this->user->email];
         $this->assertSame(403, $this->send('POST', 'login/magic-link', null, $email, false)['status']);
-        $this->assertNull($sent);
 
         $this->assertSame(200, $this->send('POST', 'login/magic-link', null, $email)['status']);
-        $this->assertSame(1, preg_match('#verify-magic-link\?token=(\w+)#', $sent['body'] ?? '', $match));
+        // The request without a token sent no email.
+        $this->assertCount(1, $this->sentEmails);
+        $this->assertSame(1, preg_match('#verify-magic-link\?token=(\w+)#', (string) $this->sentEmails[0]['body'], $match));
 
         $result = $this->send('GET', 'login/verify-magic-link?token=' . $match[1], null);
 

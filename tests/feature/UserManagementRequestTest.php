@@ -30,21 +30,7 @@ final class UserManagementRequestTest extends UserManagementTestCase
         $this->assertSame(['beta'], $this->reload($target)->getGroups());
     }
 
-    /**
-     * @return iterable<string, array{mixed}>
-     */
-    public static function provideInvalidGroups(): iterable
-    {
-        yield 'unknown group' => [['user', 'beta', 'does-not-exist']];
-
-        yield 'other letter case' => [['SuperAdmin']];
-
-        yield 'not a list' => ['superadmin'];
-
-        yield 'nested list' => [[['superadmin']]];
-    }
-
-    #[DataProvider('provideInvalidGroups')]
+    #[DataProvider('provideInvalidGroupsAreRefusedAsAWhole')]
     public function testInvalidGroupsAreRefusedAsAWhole(mixed $groups): void
     {
         $actor  = $this->makeUser('actor', 'superadmin');
@@ -58,9 +44,34 @@ final class UserManagementRequestTest extends UserManagementTestCase
     }
 
     /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideInvalidGroupsAreRefusedAsAWhole(): iterable
+    {
+        yield 'unknown group' => [['user', 'beta', 'does-not-exist']];
+
+        yield 'other letter case' => [['SuperAdmin']];
+
+        yield 'not a list' => ['superadmin'];
+
+        yield 'nested list' => [[['superadmin']]];
+    }
+
+    #[DataProvider('provideUnknownUserGives404')]
+    public function testUnknownUserGives404(string $method, string $path): void
+    {
+        $actor = $this->makeUser('actor', 'superadmin');
+
+        $this->assertSame(404, $this->send($method, $path . '999999', $actor, ['groups' => ['user']])['status']);
+        $this->assertSame(404, $this->send($method, $path . str_repeat('9', 30), $actor)['status']);
+        // Someone without rights does not learn which IDs exist.
+        $this->assertSame(403, $this->send($method, $path . '999999', null)['status']);
+    }
+
+    /**
      * @return iterable<string, array{string, string}>
      */
-    public static function provideUserPaths(): iterable
+    public static function provideUnknownUserGives404(): iterable
     {
         yield 'edit form' => ['GET', 'shield/edit/'];
 
@@ -73,21 +84,34 @@ final class UserManagementRequestTest extends UserManagementTestCase
         yield 'delete' => ['POST', 'shield/delete/'];
     }
 
-    #[DataProvider('provideUserPaths')]
-    public function testUnknownUserGives404(string $method, string $path): void
+    /**
+     * @param array<string, mixed> $details
+     */
+    #[DataProvider('provideInvalidDetailsAreRefused')]
+    public function testInvalidDetailsAreRefused(array $details): void
     {
-        $actor = $this->makeUser('actor', 'superadmin');
+        $actor  = $this->makeUser('actor', 'superadmin');
+        $target = $this->makeUser('target', 'user');
+        $this->makeUser('other', 'user');
+        $count = $this->users()->countAllResults();
 
-        $this->assertSame(404, $this->send($method, $path . '999999', $actor, ['groups' => ['user']])['status']);
-        $this->assertSame(404, $this->send($method, $path . str_repeat('9', 30), $actor)['status']);
-        // Someone without rights does not learn which IDs exist.
-        $this->assertSame(403, $this->send($method, $path . '999999', null)['status']);
+        foreach (['shield/store', 'shield/update/' . $target->id] as $path) {
+            $result = $this->send('POST', $path, $actor, $details);
+
+            $this->assertSame(422, $result['status'], $path);
+            $body = (string) $result['response']->response()->getBody();
+            $this->assertStringContainsString('class="errors"', $body);
+            $this->assertStringNotContainsString('Another-Strong-Secret-77', $body);
+        }
+
+        $this->assertSame($count, $this->users()->countAllResults());
+        $this->assertAccountUnchanged($target);
     }
 
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */
-    public static function provideInvalidDetails(): iterable
+    public static function provideInvalidDetailsAreRefused(): iterable
     {
         $valid = ['username' => 'fresh', 'email' => 'fresh@example.test', 'password' => 'Another-Strong-Secret-77'];
 
@@ -108,30 +132,6 @@ final class UserManagementRequestTest extends UserManagementTestCase
         yield 'password with own email' => [['password' => 'fresh@example.test'] + $valid];
 
         yield 'arrays' => [['username' => ['a'], 'email' => ['b'], 'password' => ['c']]];
-    }
-
-    /**
-     * @param array<string, mixed> $details
-     */
-    #[DataProvider('provideInvalidDetails')]
-    public function testInvalidDetailsAreRefused(array $details): void
-    {
-        $actor  = $this->makeUser('actor', 'superadmin');
-        $target = $this->makeUser('target', 'user');
-        $this->makeUser('other', 'user');
-        $count = $this->users()->countAllResults();
-
-        foreach (['shield/store', 'shield/update/' . $target->id] as $path) {
-            $result = $this->send('POST', $path, $actor, $details);
-
-            $this->assertSame(422, $result['status'], $path);
-            $body = (string) $result['response']->response()->getBody();
-            $this->assertStringContainsString('class="errors"', $body);
-            $this->assertStringNotContainsString('Another-Strong-Secret-77', $body);
-        }
-
-        $this->assertSame($count, $this->users()->countAllResults());
-        $this->assertAccountUnchanged($target);
     }
 
     public function testNewUserNeedsAPassword(): void
@@ -165,7 +165,10 @@ final class UserManagementRequestTest extends UserManagementTestCase
 
         // The new group is inserted after the old group is removed. Let that insert fail.
         $table = db_connect()->prefixTable('auth_groups_users');
-        db_connect()->query("CREATE TRIGGER refuse_insert BEFORE INSERT ON {$table} BEGIN SELECT RAISE(ABORT, 'secret detail'); END");
+        $body  = db_connect()->DBDriver === 'SQLite3'
+            ? "BEGIN SELECT RAISE(ABORT, 'secret detail'); END"
+            : "FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'secret detail'";
+        db_connect()->query("CREATE TRIGGER refuse_insert BEFORE INSERT ON {$table} {$body}");
 
         try {
             $result = $this->send('POST', 'shield/permissions/' . $target->id, $actor, ['groups' => ['beta']]);

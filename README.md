@@ -88,6 +88,19 @@ Older versions made a superadmin `admin@example.com` with a public password. A n
 ## Allow User Registrations
 Change `public bool $allowRegistration = false;` Line: `161:app/Config/Auth.php` to `true`
 
+## Checks
+GitHub runs these checks for each push and pull request. You can also run them on your computer:
+
+| Check | Command |
+| --- | --- |
+| Tests | `composer test` |
+| Security advisories in dependencies | `composer audit` |
+| Static analysis | `vendor/bin/phpstan analyse` |
+| Code style: show the problems | `vendor/bin/php-cs-fixer fix --dry-run --diff` |
+| Code style: repair the problems | `vendor/bin/php-cs-fixer fix` |
+
+GitHub also runs the tests with MariaDB, and Semgrep looks for security problems.
+
 ## Move to Production
 Change the Environment from `development` to `production` in the .env file.
 

@@ -53,3 +53,50 @@ jobs:
 
       - name: Test with phpunit
         run: vendor/bin/phpunit --coverage-text
+
+  mariadb:
+    name: Test with MariaDB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      mariadb:
+        image: mariadb:10.11.14
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@44454db4f0199b8b9685a5d763dc37cbf79108e1 # 2.36.0
+        with:
+          php-version: '8.5'
+          tools: composer
+          extensions: intl, json, mbstring, mysqli, xml, sqlite3
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-progress --no-interaction
+
+      # These accounts exist only in the temporary database of this job.
+      - name: Test with phpunit
+        run: composer test
+        env:
+          database_tests_hostname: 127.0.0.1
+          database_tests_database: tests
+          database_tests_username: root
+          database_tests_password: root
+          database_tests_DBDriver: MySQLi
+          database_tests_port: 3306

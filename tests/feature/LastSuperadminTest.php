@@ -11,7 +11,8 @@ use Tests\Support\UserManagementTestCase;
 /**
  * There must always be a superadmin, also with two requests at the same time.
  *
- * This test uses a database file, because a second process must open it.
+ * A second process makes the other request. SQLite thus needs a database file here,
+ * because a second process cannot open a database in memory.
  *
  * @internal
  */
@@ -44,8 +45,10 @@ final class LastSuperadminTest extends UserManagementTestCase
     {
         parent::resetFactories();
 
-        config('Database')->tests['database']    = $this->databaseFile;
-        config('Database')->tests['busyTimeout'] = 10_000;
+        if ($this->usesSqlite()) {
+            config('Database')->tests['database']    = $this->databaseFile;
+            config('Database')->tests['busyTimeout'] = 10_000;
+        }
     }
 
     public function testOnlySuperadminStays(): void
@@ -65,26 +68,11 @@ final class LastSuperadminTest extends UserManagementTestCase
     }
 
     /**
-     * @return iterable<string, array{string, array<string, mixed>, string}>
-     */
-    public static function provideSimultaneousRequests(): iterable
-    {
-        $delete = 'UPDATE db_users SET deleted_at = \'2026-01-01 00:00:00\' WHERE id = %d';
-        $demote = 'DELETE FROM db_auth_groups_users WHERE user_id = %d';
-
-        yield 'both delete' => ['shield/delete/', [], $delete];
-
-        yield 'both take the group' => ['shield/permissions/', ['groups' => ['user']], $demote];
-
-        yield 'one deletes, one takes the group' => ['shield/delete/', [], $demote];
-    }
-
-    /**
      * Superadmin "first" removes "second", while "second" removes "first".
      *
      * @param array<string, mixed> $params
      */
-    #[DataProvider('provideSimultaneousRequests')]
+    #[DataProvider('provideTwoSuperadminsCannotRemoveEachOther')]
     public function testTwoSuperadminsCannotRemoveEachOther(string $path, array $params, string $otherRequest): void
     {
         $first  = $this->makeUser('first', 'superadmin');
@@ -103,16 +91,39 @@ final class LastSuperadminTest extends UserManagementTestCase
     }
 
     /**
+     * @return iterable<string, array{string, array<string, mixed>, string}>
+     */
+    public static function provideTwoSuperadminsCannotRemoveEachOther(): iterable
+    {
+        $delete = 'UPDATE db_users SET deleted_at = \'2026-01-01 00:00:00\' WHERE id = %d';
+        $demote = 'DELETE FROM db_auth_groups_users WHERE user_id = %d';
+
+        yield 'both delete' => ['shield/delete/', [], $delete];
+
+        yield 'both take the group' => ['shield/permissions/', ['groups' => ['user']], $demote];
+
+        yield 'one deletes, one takes the group' => ['shield/delete/', [], $demote];
+    }
+
+    /**
      * @return resource
      */
     private function startOtherRequest(string $sql)
     {
-        $code = '$db = new SQLite3($argv[1]); $db->enableExceptions(true); $db->busyTimeout(5000);'
-            . '$db->exec("BEGIN IMMEDIATE"); $db->exec($argv[2]); echo "ready\n";'
-            . 'usleep((int) $argv[3]); $db->exec("COMMIT");';
+        // UserManager also starts each change with this lock.
+        $quote = $this->usesSqlite() ? '"' : '`';
+        $lock  = "UPDATE db_auth_groups_users SET {$quote}group{$quote} = 'superadmin' WHERE {$quote}group{$quote} = 'superadmin'";
+
+        $connect = $this->usesSqlite()
+            ? '$db = new SQLite3($c["database"]); $db->enableExceptions(true); $db->busyTimeout(5000); $run = $db->exec(...);'
+                . '$run("BEGIN IMMEDIATE");'
+            : '$db = new mysqli($c["hostname"], $c["username"], $c["password"], $c["database"], (int) $c["port"]); $run = $db->query(...);'
+                . '$run("START TRANSACTION");';
+        $code = '$c = json_decode($argv[1], true);' . $connect
+            . '$run($argv[4]); $run($argv[2]); echo "ready\n"; usleep((int) $argv[3]); $run("COMMIT");';
 
         $process = proc_open(
-            [PHP_BINARY, '-r', $code, '--', $this->databaseFile, $sql, (string) self::LOCK_MICROSECONDS],
+            [PHP_BINARY, '-r', $code, '--', json_encode(config('Database')->tests), $sql, (string) self::LOCK_MICROSECONDS, $lock],
             [1 => ['pipe', 'w']],
             $pipes,
         );
@@ -120,6 +131,11 @@ final class LastSuperadminTest extends UserManagementTestCase
         $this->assertSame("ready\n", fgets($pipes[1]));
 
         return $process;
+    }
+
+    private function usesSqlite(): bool
+    {
+        return config('Database')->tests['DBDriver'] === 'SQLite3';
     }
 
     private function disconnect(): void

@@ -305,7 +305,7 @@ final class UserManager
     private function validateGroups(mixed $groups): array
     {
         $groups ??= [];
-        $known    = array_map(strval(...), array_keys(setting('AuthGroups.groups')));
+        $known = array_map(strval(...), array_keys(setting('AuthGroups.groups')));
 
         foreach (is_array($groups) ? $groups : [$groups] as $group) {
             if (! is_array($groups) || ! in_array($group, $known, true)) {
