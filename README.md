@@ -6,8 +6,33 @@
 3. Copy sample.env to .env `cp sample.env .env`
 4. Generate Key: `php spark key:generate`
 5. Run Spark to migrate the DB `php spark migrate --all`
-6. Create the first superadmin: `php spark users:create-superadmin`. The command asks for an email address and a password. There is no default account and no default password.
+6. Create the first user. See [Create the First User](#create-the-first-user).
 7. Edit the baseURL in the .env file
+
+## Create the First User
+A new installation has no users and no default password. The first user is a superadmin. Create this user on the server:
+
+1. Make sure that the database migrations are complete: `php spark migrate --all`
+2. Start the command:
+   ```bash
+   php spark users:create-superadmin
+   ```
+3. Type the email address. You use this address to log in.
+4. Type the password, and then type it again. The terminal does not show the password. On Windows, the password is visible.
+5. Wait for the message `The superadmin was created. You can log in now.`
+6. Go to `/login` and log in with the email address and the password.
+7. Go to `/shield` to create more users.
+
+The password must have a minimum of 8 characters. It must not be a common password, and it must not contain your username or parts of your email address.
+
+The username is `admin`. To use a different username:
+```bash
+php spark users:create-superadmin --username yourname
+```
+
+If the command finds an error, it does not create an account. Correct the error and start the command again.
+
+The command only creates the first superadmin. If there is already a superadmin, it stops. Log in as that superadmin and create the other users at `/shield`.
 
 ## User Management
 The user management pages are at `/shield`. The server checks each request against these rules:
