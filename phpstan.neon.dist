@@ -29,6 +29,7 @@ parameters:
 
     # Shield and Tasks add these services.
     codeigniter:
+        schemaCacheDirectory: %currentWorkingDirectory%/writable/cache/phpstan
         additionalServices:
             - CodeIgniter\Shield\Config\Services
             - CodeIgniter\Tasks\Config\Services
