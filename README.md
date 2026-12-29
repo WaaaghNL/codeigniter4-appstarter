@@ -105,7 +105,7 @@ corresponding to the latest version of the framework.
 
 ## Server Requirements
 
-PHP version 8.2 or higher is required, with the following extensions installed:
+PHP version 8.3 or higher is required, with the following extensions installed:
 
 - [intl](http://php.net/manual/en/intl.requirements.php)
 - [mbstring](http://php.net/manual/en/mbstring.installation.php)
@@ -114,8 +114,8 @@ PHP version 8.2 or higher is required, with the following extensions installed:
 > - The end of life date for PHP 7.4 was November 28, 2022.
 > - The end of life date for PHP 8.0 was November 26, 2023.
 > - The end of life date for PHP 8.1 was December 31, 2025.
-> - If you are still using below PHP 8.2, you should upgrade immediately.
-> - The end of life date for PHP 8.2 will be December 31, 2026.
+> - If you are still using below PHP 8.3, you should upgrade immediately.
+> - The end of life date for PHP 8.2 is December 31, 2026.
 
 Additionally, make sure that the following extensions are enabled in your PHP:
 
