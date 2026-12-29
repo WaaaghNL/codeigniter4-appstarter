@@ -1,9 +1,10 @@
 name: PHPUnit
 
 on:
-  pull_request:
+  push:
     branches:
-      - develop
+      - '**'
+  pull_request:
 
 permissions:
   contents: read
@@ -17,7 +18,6 @@ jobs:
         php-versions: ['8.2', '8.5']
 
     runs-on: ubuntu-24.04
-    if: (! contains(github.event.pull_request.title, '[ci skip]'))
 
     steps:
       - name: Checkout

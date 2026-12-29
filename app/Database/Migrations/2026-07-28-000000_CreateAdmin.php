@@ -1,38 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Database\Migrations;
 
 use CodeIgniter\Database\Migration;
-use CodeIgniter\Shield\Entities\User;
-use CodeIgniter\Shield\Models\UserModel;
 
-
+/**
+ * This migration does nothing.
+ *
+ * Older versions created a superadmin here with a public password. Use
+ * "php spark users:create-superadmin" for a new site. The file stays,
+ * because existing sites have it in their migration history.
+ */
 class CreateAdmin extends Migration
 {
     public function up(): void
     {
-		helper('auth');
-		$this->userModel = auth()->getProvider();
-
-			$user = new User([
-				'username' => 'admin',
-				'email'    => 'admin@example.com',
-				'password' => 'adminpass',
-			]);
-
-			$this->userModel->save($user);
-
-			// To get the complete user object with ID, we need to get from the database
-			$user = $this->userModel->findById($this->userModel->getInsertID());
-			
-			// Add to default group and superadmin
-			$this->userModel->addToDefaultGroup($user);	
-			
-			//First user is superadmin
-			$user->addGroup('superadmin');
     }
 
     public function down(): void
-    {    }
-
+    {
+    }
 }

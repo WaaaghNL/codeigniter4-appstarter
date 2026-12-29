@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Config;
 
+use App\Libraries\DefaultPasswordValidator;
 use CodeIgniter\Shield\Config\Auth as ShieldAuth;
 use CodeIgniter\Shield\Authentication\Actions\ActionInterface;
 use CodeIgniter\Shield\Authentication\AuthenticatorInterface;
@@ -276,6 +277,7 @@ class Auth extends ShieldAuth
         NothingPersonalValidator::class,
         DictionaryValidator::class,
         // PwnedValidator::class,
+        DefaultPasswordValidator::class,
     ];
 
     /**

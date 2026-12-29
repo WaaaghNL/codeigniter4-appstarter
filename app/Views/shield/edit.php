@@ -7,13 +7,17 @@
 
 <h1>Gebruiker wijzigen</h1>
 
+<?= view('shield/messages', ['errors' => $errors]) ?>
+
 <form method="post" action="/shield/update/<?= esc($user->id) ?>">
+    <?= csrf_field() ?>
+
 	<p>
         <label>Gebruikersnaam</label><br>
         <input
             type="text"
             name="username"
-            value="<?= esc($user->username) ?>">
+            value="<?= esc($input['username'] ?? '') ?>">
     </p>
 
     <p>
@@ -21,7 +25,7 @@
         <input
             type="email"
             name="email"
-            value="<?= esc($user->email) ?>">
+            value="<?= esc($input['email'] ?? '') ?>">
     </p>
 
     <p>
